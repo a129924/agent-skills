@@ -392,6 +392,31 @@ def watch_master(directory: Path, deadline: float, argv: Sequence[str]) -> int:
         clean_lease(directory)
 
 
+def password_master_argv(
+    target: Target, path: Path, login_deadline: float, trust: Mapping[str, str],
+) -> list[str]:
+    """Share strict password-only OpenSSH options across the two login routes."""
+    return target.verified_argv(
+        path, login_deadline,
+        {"ControlMaster": "yes", "ControlPersist": "no", "BatchMode": "no",
+         "ProxyCommand": "none", "SessionType": "none", "StrictHostKeyChecking": "yes",
+         "VerifyHostKeyDNS": "no", "UpdateHostKeys": "no", "CheckHostIP": "no",
+         "PreferredAuthentications": "password", "PasswordAuthentication": "yes",
+         "PubkeyAuthentication": "no", "KbdInteractiveAuthentication": "no",
+         "GSSAPIAuthentication": "no", "HostbasedAuthentication": "no",
+         "PKCS11Provider": "none", "SecurityKeyProvider": "internal",
+         "IdentityAgent": "none", "AddKeysToAgent": "no", "UseKeychain": "no",
+         "NumberOfPasswordPrompts": "1", **trust},
+        {"controlmaster": "true", "controlpersist": "no", "batchmode": "no",
+         "sessiontype": "none", "proxycommand": "none", "stricthostkeychecking": "true",
+         "preferredauthentications": "password", "pubkeyauthentication": "false",
+         "passwordauthentication": "yes", "kbdinteractiveauthentication": "no",
+         "gssapiauthentication": "no", "hostbasedauthentication": "no",
+         "verifyhostkeydns": "false", "updatehostkeys": "false",
+         "identityagent": "none", "pkcs11provider": "none", "numberofpasswordprompts": "1"},
+    )
+
+
 def bootstrap(
     args: Namespace, entrypoint: Path, emit: Callable[[Mapping[str, object]], None],
 ) -> None:
@@ -414,25 +439,7 @@ def bootstrap(
             raise Stop("gui-unavailable", "use a user-owned Terminal master for this SSH configuration")
         pin = known_host_pin(target, args, directory, login_deadline)
         write_private(status, "")
-        argv = target.verified_argv(
-            path, login_deadline,
-            {"ControlMaster": "yes", "ControlPersist": "no", "BatchMode": "no",
-             "ProxyCommand": "none", "SessionType": "none", "StrictHostKeyChecking": "yes",
-             "VerifyHostKeyDNS": "no", "UpdateHostKeys": "no", "CheckHostIP": "no",
-             "PreferredAuthentications": "password", "PasswordAuthentication": "yes",
-             "PubkeyAuthentication": "no", "KbdInteractiveAuthentication": "no",
-             "GSSAPIAuthentication": "no", "HostbasedAuthentication": "no",
-             "PKCS11Provider": "none", "SecurityKeyProvider": "internal",
-             "IdentityAgent": "none", "AddKeysToAgent": "no", "UseKeychain": "no",
-             "NumberOfPasswordPrompts": "1", **pin},
-            {"controlmaster": "true", "controlpersist": "no", "batchmode": "no",
-             "sessiontype": "none", "proxycommand": "none", "stricthostkeychecking": "true",
-             "preferredauthentications": "password", "pubkeyauthentication": "false",
-             "passwordauthentication": "yes", "kbdinteractiveauthentication": "no",
-             "gssapiauthentication": "no", "hostbasedauthentication": "no",
-             "verifyhostkeydns": "false", "updatehostkeys": "false",
-             "identityagent": "none", "pkcs11provider": "none", "numberofpasswordprompts": "1"},
-        )
+        argv = password_master_argv(target, path, login_deadline, pin)
         env = {**os.environ, "SSH_ASKPASS": str(askpass), "SSH_ASKPASS_REQUIRE": "force",
                "SSH_OPS_PROMPT_STATUS": str(status),
                "SSH_OPS_PROMPT_TARGET": "{user}@{host}:{port}".format(**target.endpoint),

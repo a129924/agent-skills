@@ -18,6 +18,8 @@ from typing import Literal, TypedDict
 from ssh_connection import (
     SSH,
     Endpoint,
+    Master,
+    MasterIdentity,
     Stop,
     Target,
     bootstrap,
@@ -101,29 +103,35 @@ def capture_command(argv: Sequence[str], deadline: float) -> CommandResult:
     }
 
 
+def execute_operation(
+    args: argparse.Namespace, master: Master, identity: MasterIdentity,
+) -> LoginResult | CommandResult | FileResult | DirectoryResult:
+    if args.operation == "login-check":
+        return {"status": "ok", **master.target.endpoint}
+    if args.operation == "exec":
+        if not args.command or "\x00" in args.command:
+            raise Stop("command", "a single approved remote command is required")
+        result = capture_command(master.command(args.command), master.deadline)
+        if result["status"] != "unknown":
+            try:
+                master.require_same(identity)
+            except (Stop, TimeoutError, subprocess.TimeoutExpired):
+                result["status"] = "unknown"
+        return result
+    if args.remote is None or args.parent is None or args.name is None:
+        raise Stop("download", "specify the approved source, local parent directory and new name")
+    parent = private_directory(args.parent)
+    name = destination_name(args.name)
+    if os.path.lexists(parent / name):
+        raise Stop("destination", "the final path already exists")
+    remote = absolute_remote(args.remote)
+    transfer = download_file if args.operation == "download-file" else download_directory
+    return transfer(master, identity, remote, parent, name, getattr(args, 'destination', None))
+
+
 def run_operation(args: argparse.Namespace) -> LoginResult | CommandResult | FileResult | DirectoryResult:
     with operation_master(args, emit) as (master, identity):
-        if args.operation == "login-check":
-            return {"status": "ok", **master.target.endpoint}
-        if args.operation == "exec":
-            if not args.command or "\x00" in args.command:
-                raise Stop("command", "a single approved remote command is required")
-            result = capture_command(master.command(args.command), master.deadline)
-            if result["status"] != "unknown":
-                try:
-                    master.require_same(identity)
-                except (Stop, TimeoutError, subprocess.TimeoutExpired):
-                    result["status"] = "unknown"
-            return result
-        if args.remote is None or args.parent is None or args.name is None:
-            raise Stop("download", "specify the approved source, local parent directory and new name")
-        parent = private_directory(args.parent)
-        name = destination_name(args.name)
-        if os.path.lexists(parent / name):
-            raise Stop("destination", "the final path already exists")
-        remote = absolute_remote(args.remote)
-        transfer = download_file if args.operation == "download-file" else download_directory
-        return transfer(master, identity, remote, parent, name)
+        return execute_operation(args, master, identity)
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
