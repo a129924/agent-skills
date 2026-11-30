@@ -16,6 +16,13 @@
 3. 用同一支 Python 離線驗證 SWAT 的位置和版本。
 4. 提供故障診斷和全新、既有環境的使用範例。
 
+## Implementation Steps
+
+- [X] 辨識宿主 OS、CPU 架構及選定 Python 的實際架構。讀取專案 `pyproject.toml`、鎖定檔與 Python 選版設定，確認 venv、適用版本及鎖定的 SWAT 發行物。
+- [X] 以 `UV_PROJECT_ENVIRONMENT` 明確指定專用 venv，使用 `uv sync --locked --no-python-downloads`。新環境使用相容的原生 base Python。既有環境以同一解譯器、參數及 `--inexact --dry-run` 預檢，確認同步保留原環境及解譯器，且變更符合專案要求。
+- [X] 用目標 venv 的 `bin/python -I` 離線匯入。核對 Python 路徑、版本、架構、venv 前綴、模組位置、套件 metadata 與鎖定版本。
+- [X] 撰寫故障分流與範例，區分鎖定與版本條件、發行物不相容或無法取得、解譯器選錯、SWAT 或傳遞依賴缺失，以及動態載入錯誤。
+
 ## Handoff / Gate Notes
 
 - Branch 為 `feat/andrew/swat-local-install`，基線為 `dev` 的 `8b3aa4c11670e933fabe774f787797d078854ba2`。
