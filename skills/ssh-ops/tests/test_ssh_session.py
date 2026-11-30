@@ -18,7 +18,7 @@ from ssh_connection import Stop  # noqa: E402
 from ssh_download import destination_identity, open_destination  # noqa: E402
 from ssh_session_config import Snapshot  # noqa: E402
 from ssh_session_protocol import FRAME_LIMIT, Request, decode, encode  # noqa: E402
-from ssh_session_supervisor import Session  # noqa: E402
+from ssh_session_supervisor import Session, require_same_python_runtime  # noqa: E402
 
 
 def intent(**fields):
@@ -74,6 +74,19 @@ class ProtocolTests(unittest.TestCase):
             self.assertEqual(Path(snapshot.target.effective["userknownhostsfile"]).read_text(), "# initially empty\n")
 
     @unittest.skipUnless(Path("/usr/bin/ssh").is_file(), "OpenSSH required")
+    def test_snapshot_keeps_host_key_updates_off_with_default_known_hosts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            conf, lease = root / "config", root / "lease"
+            lease.mkdir(mode=0o700)
+            conf.write_text("Host alias\n  HostName localhost\n  User account\n")
+            request = Request.parse(intent(target="alias", config=str(conf)))
+            snapshot = Snapshot(lease, request, time.monotonic() + 10)
+            self.assertEqual(snapshot.target.endpoint, request.endpoint)
+            self.assertIn("updatehostkeys false", snapshot.effective(snapshot.target.config, time.monotonic() + 5))
+            self.assertIn("UpdateHostKeys no", snapshot.target.config.read_text())
+
+    @unittest.skipUnless(Path("/usr/bin/ssh").is_file(), "OpenSSH required")
     def test_snapshot_rejects_match_exec_without_running_it(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
@@ -102,6 +115,15 @@ class ProtocolTests(unittest.TestCase):
                 self.assertEqual(process.communicate(timeout=5)[1], None)
             self.assertEqual(process.returncode, 0)
             self.assertFalse((root / name).exists())
+
+    def test_worker_identity_compares_kernel_images_not_the_python_shim(self):
+        image = "/installed/Python.framework/Resources/Python.app/Contents/MacOS/Python"
+        helper = Path("/native/askpass")
+        with patch("ssh_session_supervisor.native_identity", side_effect=[{"path": image}, {"path": image}]):
+            require_same_python_runtime(helper, 123)
+        with patch("ssh_session_supervisor.native_identity", side_effect=[{"path": "/other"}, {"path": image}]):
+            with self.assertRaisesRegex(Stop, "pinned Python runtime"):
+                require_same_python_runtime(helper, 123)
 
     def test_changed_parent_fails_before_install(self):
         with tempfile.TemporaryDirectory() as tmp:

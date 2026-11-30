@@ -81,6 +81,16 @@ def native_identity(helper: Path, pid: int) -> dict[str, object]:
     return identity
 
 
+def require_same_python_runtime(helper: Path, pid: int) -> None:
+    worker = native_identity(helper, pid)
+    supervisor = native_identity(helper, os.getpid())
+    # Framework Python can launch through a shim. Verify both actual process
+    # images with the kernel instead of comparing an image with argv[0].
+    executable = supervisor.get("path")
+    if not isinstance(executable, str) or worker.get("path") != executable:
+        raise Stop("worker", "managed operation process does not match the pinned Python runtime")
+
+
 def owned_tree(path: Path) -> tuple[int, int]:
     info = private_directory(path).stat()
     return info.st_dev, info.st_ino
@@ -336,9 +346,7 @@ class Session:
             raise Stop("worker", "managed operation was not prepared")
         if os.getpgid(pid) != self.worker.pid:
             raise Stop("worker", "managed operation is outside the owned process group")
-        identity = await self.validate(native_identity, self.deadline, self.helper, pid)
-        if identity.get("path") != os.path.realpath(sys.executable):
-            raise Stop("worker", "managed operation process does not match the pinned Python runtime")
+        await self.validate(require_same_python_runtime, self.deadline, self.helper, pid)
         self.worker_pid = pid
         await self.verify_inputs(self.deadline)
         # Only this event-loop turn can release the worker. No asynchronous

@@ -97,7 +97,7 @@ class Snapshot:
         else:
             self.pin_key = None
 
-        header = "Host *\n" + "".join(f"{key} {value}\n" for key, value in trust.items())
+        header = "Host *\nUpdateHostKeys no\n" + "".join(f"{key} {value}\n" for key, value in trust.items())
         args.config = self.write("config", (header + body).encode())
         self.check()
         # Compare the captured configuration before and after the trust-path
@@ -174,7 +174,8 @@ class Snapshot:
 
     def effective(self, config: Path | None, deadline: float) -> list[str]:
         argv = [SSH, "-nT", *([] if config is None else ["-F", str(config)]),
-                *options({"CanonicalizeHostname": "no"}), "-G", "--", self.request.target]
+                *options({"CanonicalizeHostname": "no", "UpdateHostKeys": "no"}),
+                "-G", "--", self.request.target]
         result = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, check=False,
                                 timeout=min(8, seconds_left(deadline)))
         if result.returncode:
