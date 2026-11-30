@@ -37,7 +37,20 @@ Topic 2 的 `ssh-ops` Skill 與範例已通過獨立審查和本機受控驗證�
 | 桌面遮蔽視窗 | 以一次性 Codex 沙箱執行新版登入，回報 `gui-unavailable`。該次改由使用者在 Terminal 建立 SSH master。 | 遮蔽視窗受阻，尚未驗證輸入密碼時的秘密隔離。 |
 | 外部 SSH 單檔下載 | 以 `df1f992` 和預設 SSH 設定，在停用直接網路的一次性沙箱內重用指定的 Terminal master。下載成品為 **63,319 bytes**，兩端 SHA-256 一致，本機模式為 `0600`。 | 通過本次外部主機的單檔案例。 |
 
-外部主機的通用指令、資料夾下載與 Docker 操作仍待驗收。
+PR #134 的外部驗收涵蓋單檔下載。後續唯讀指令的實機證據見下節。外部資料夾下載與 Docker 操作仍待驗收。
+
+## macOS SSH 工作階段介面
+
+2026-11-30，PR #136 合併至 `dev`，合併提交為 `485596e38eaf2ca1095c9aeb36c80a21d4efc8b3`。本機 Topic 標籤為 `ssh-session-ui-pr136`。原生 SSH Session App 在驗證主機後接收密碼。原 Codex 工具程序以一次性交接碼接手已授權的操作，由受管操作程序重用當次 master。 [PR #136](https://github.com/a129924/agent-skills/pull/136) · [實作與驗收契約](../plan/ssh-session-ui/ssh-session-ui.plan.md)
+
+| 案例 | 觀察 | 判定與限制 |
+| --- | --- | --- |
+| 外部主機實機驗收 | 使用者在 App 內完成主機驗證與密碼登入，在原 Codex 對話的下一個回合貼回交接碼。原工具程序執行一次 `hostname && id -un`，回傳預期主機與帳號，結束碼為 `0`。App 顯示「連線已關閉」，本機確認當次 SSH 控制 socket 與租約已移除。 | **端到端驗收通過。** 適用於一台已授權主機、一個帳號與當次唯讀指令。 |
+| 權限隔離 | 受控 loopback 驗證原生 askpass 與受管交接，拒絕無關的同 UID 程序。兩層沙箱各自只放行指定的 Unix socket，直接網路與未核准寫入遭拒。下載 profile 只開放核准的目的目錄。 | **受控案例通過。** 寫入與拒絕行為以本機測試資料驗證。 |
+| Worker 退出與中斷 | 修正前重現 Python 結束時的 `SIGABRT`。提交 `5cf8af3` 修正後，受管 loopback 的正常完成與派送後中斷分別回傳 `0` 與 `1`。中斷維持「結果未確認」，兩次皆確認 worker、master、socket 與租約已回收。修正後的兩次測試沒有新增 Python 崩潰紀錄。 | **受控回歸通過。** 退出修正的驗證範圍為本機 loopback。 |
+| 分段交接碼與合併後回歸 | 提交 `c4bb7f3` 讓 client 在持續監看 socket 與逾時的同時，累積分段輸入至換行才驗證。實際 pipe 將交接碼分三次寫入，確認只兌換一次。合併後重跑 Ruff、35 項 Python 測試與 2 項 Swift 測試。 | **分段輸入與合併後檢查通過。** |
+
+完整的外部密碼留存稽核、不同 SSH 設定矩陣，以及外部資料夾下載與 Docker 操作仍待驗證。
 
 ## SWAT Docker 建置與本機驗證
 

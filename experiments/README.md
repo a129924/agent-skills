@@ -14,7 +14,11 @@
 
 ## ssh-ops 遠端操作擴充
 
-PR #134 已合併至 `dev`，加入逐次授權的遠端指令、資料夾下載與遮蔽密碼登入入口。新版已透過 Terminal master 完成外部 SSH 單檔下載。Codex 受限沙箱無法開啟遮蔽視窗，密碼隔離與外部 Docker 操作仍待實機驗收。 [PR #134](https://github.com/a129924/agent-skills/pull/134) · [新版驗收結果](VALIDATION-SUMMARY.md#ssh-ops-遠端操作擴充)
+PR #134 已合併至 `dev`，加入逐次授權的遠端指令、資料夾下載與遮蔽密碼登入入口。該版透過 Terminal master 完成外部 SSH 單檔下載，受限沙箱內的遮蔽視窗回報 `gui-unavailable`。外部 Docker 操作仍待驗收。 [PR #134](https://github.com/a129924/agent-skills/pull/134) · [該版驗收結果](VALIDATION-SUMMARY.md#ssh-ops-遠端操作擴充)
+
+## macOS SSH 工作階段介面
+
+PR #136 已合併至 `dev`，新增原生 SSH Session App。實機驗收通過 App 內主機驗證與密碼登入、在原 Codex 對話跨回合貼回交接碼、執行一次獲授權的外部唯讀指令，以及確認關線。Worker 退出修正另以本機 loopback 驗證正常完成與執行中中斷。 [PR #136](https://github.com/a129924/agent-skills/pull/136) · [驗收結果](VALIDATION-SUMMARY.md#macos-ssh-工作階段介面)
 
 ## SWAT Docker 建置與本機驗證
 
