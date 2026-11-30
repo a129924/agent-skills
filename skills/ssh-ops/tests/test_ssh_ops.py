@@ -17,18 +17,20 @@ from unittest.mock import patch
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 import ssh_askpass as askpass  # noqa: E402
+import ssh_connection as connection  # noqa: E402
+import ssh_download as download  # noqa: E402
 import ssh_ops as ops  # noqa: E402
 
 
 class LocalMaster:
     """Run fixed remote reads in a POSIX shell against disposable fixtures."""
 
-    deadline = 0
+    deadline: float = 0
 
-    def command(self, command):
+    def command(self, command: str) -> list[str]:
         return ["/bin/sh", "-c", command]
 
-    def require_same(self, identity):
+    def require_same(self, identity: connection.MasterIdentity) -> None:
         if identity != (1, 2, 3):
             raise AssertionError("unexpected master")
 
@@ -53,31 +55,31 @@ class RunnerTests(unittest.TestCase):
         config = self.root / "config"
         config.write_text("Host alias\n HostName localhost\n Port 2201\n User reports\n")
         args = SimpleNamespace(target="alias", config=config, expect=["reports", "localhost", "2201"])
-        target = ops.Target(args, time.monotonic() + 5)
+        target = connection.Target(args, time.monotonic() + 5)
         self.assertEqual(target.endpoint, {"host": "localhost", "port": 2201, "user": "reports"})
-        command = ops.Master(target, self.root / "absent.sock", time.monotonic() + 5).command("id")
+        command = connection.Master(target, self.root / "absent.sock", time.monotonic() + 5).command("id")
         self.assertIn("ProxyCommand=/usr/bin/false", command)
         self.assertEqual(command[-3:], ["--", "alias", "id"])
         args.expect[-1] = "22"
-        with self.assertRaisesRegex(ops.Stop, "differs"):
-            ops.Target(args, time.monotonic() + 5)
+        with self.assertRaisesRegex(connection.Stop, "differs"):
+            connection.Target(args, time.monotonic() + 5)
 
     def test_inspects_includes_before_resolving_executable_match(self):
         config = self.root / "config"
         child = self.root / "included.conf"
         config.write_text(f'Include "{child}"\n')
         child.write_text('Match !exec "echo unexpected"\n')
-        with patch.object(ops, "ssh_effective") as resolve:
-            with self.assertRaisesRegex(ops.Stop, "Match exec"):
-                ops.Target(SimpleNamespace(target="alias", config=config), time.monotonic() + 5)
+        with patch.object(connection, "ssh_effective") as resolve:
+            with self.assertRaisesRegex(connection.Stop, "Match exec"):
+                connection.Target(SimpleNamespace(target="alias", config=config), time.monotonic() + 5)
         resolve.assert_not_called()
 
     def test_ambiguous_include_syntax_is_rejected_without_opening_ssh(self):
         config = self.root / "config"
         for value in ('"/tmp/include#unexpected"', r"/tmp/include\path"):
             config.write_text(f"Include {value}\n")
-            with self.subTest(value=value), self.assertRaisesRegex(ops.Stop, "SSH Include"):
-                ops.inspect_configs(config)
+            with self.subTest(value=value), self.assertRaisesRegex(connection.Stop, "SSH Include"):
+                connection.inspect_configs(config)
 
     def test_watchdog_reaps_child_and_lease_on_supervisor_disconnect(self):
         lease = self.root / "watch"
@@ -88,8 +90,8 @@ import sys
 import time
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
-import ssh_ops
-sys.exit(ssh_ops.watch_master(Path(sys.argv[2]), time.monotonic() + 10,
+import ssh_connection
+sys.exit(ssh_connection.watch_master(Path(sys.argv[2]), time.monotonic() + 10,
                              [sys.executable, "-c", "import time; time.sleep(30)"]))
 """, str(SCRIPTS), str(lease)]
         with subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -119,17 +121,17 @@ sys.exit(ssh_ops.watch_master(Path(sys.argv[2]), time.monotonic() + 10,
         args = SimpleNamespace(target="localhost", config=None, seconds=5, lease=None,
                                socket=self.root / "absent", operation="exec")
         with patch.object(ops, "capture_command") as dispatch:
-            with self.assertRaisesRegex(ops.Stop, "socket is unavailable"):
+            with self.assertRaisesRegex(connection.Stop, "socket is unavailable"):
                 ops.run_operation(args)
         dispatch.assert_not_called()
 
     def test_lease_serializes_actions(self):
         lease = self.root / "lease"
         lease.mkdir(mode=0o700)
-        ops.write_private(lease / "lease.json", '{"test": 1}')
-        with ops.task_binding(lease):
-            with self.assertRaisesRegex(ops.Stop, "another operation"):
-                with ops.task_binding(lease):
+        connection.write_private(lease / "lease.json", '{"test": 1}')
+        with connection.task_binding(lease):
+            with self.assertRaisesRegex(connection.Stop, "another operation"):
+                with connection.task_binding(lease):
                     self.fail("a second lease was acquired")
 
     @unittest.skipUnless(shutil.which("sha256sum"), "sha256sum is needed for the local remote fixture")
@@ -137,14 +139,14 @@ sys.exit(ssh_ops.watch_master(Path(sys.argv[2]), time.monotonic() + 10,
         source = self.source / "quote's file"
         payload = b"hello\0world\n"
         source.write_bytes(payload)
-        result = ops.download_file(self.master, self.identity, str(source), self.parent, "out")
+        result = download.download_file(self.master, self.identity, str(source), self.parent, "out")
         path = self.parent / "out"
         self.assertEqual(path.read_bytes(), payload)
         self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
         self.assertEqual(result["sha256"], hashlib.sha256(payload).hexdigest())
         source.write_bytes(b"new")
-        with self.assertRaisesRegex(ops.Stop, "exclusive file install"):
-            ops.download_file(self.master, self.identity, str(source), self.parent, "out")
+        with self.assertRaisesRegex(connection.Stop, "exclusive file install"):
+            download.download_file(self.master, self.identity, str(source), self.parent, "out")
         self.assertEqual(list(self.parent.iterdir()), [path])
         self.assertEqual(path.read_bytes(), payload)
 
@@ -152,27 +154,27 @@ sys.exit(ssh_ops.watch_master(Path(sys.argv[2]), time.monotonic() + 10,
     def test_nested_directory_empty_folder_binary_and_atomic_collision(self):
         (self.source / "nested" / "empty").mkdir(parents=True)
         (self.source / "nested" / "body").write_bytes(b"file\0payload\n")
-        result = ops.download_directory(self.master, self.identity, str(self.source), self.parent, "out")
+        result = download.download_directory(self.master, self.identity, str(self.source), self.parent, "out")
         path = self.parent / "out"
         self.assertEqual((result["files"], result["bytes"]), (1, 13))
         self.assertTrue((path / "nested" / "empty").is_dir())
         self.assertEqual((path / "nested" / "body").read_bytes(), b"file\0payload\n")
         self.assertEqual(stat.S_IMODE((path / "nested").stat().st_mode), 0o700)
         self.assertEqual(stat.S_IMODE((path / "nested" / "body").stat().st_mode), 0o600)
-        with self.assertRaisesRegex(ops.Stop, "exclusive directory install"):
-            ops.download_directory(self.master, self.identity, str(self.source), self.parent, "out")
+        with self.assertRaisesRegex(connection.Stop, "exclusive directory install"):
+            download.download_directory(self.master, self.identity, str(self.source), self.parent, "out")
         self.assertEqual(list(self.parent.iterdir()), [path])
 
     def test_remote_links_and_special_entries_are_rejected(self):
         path = self.source / "link"
         path.symlink_to(self.root, target_is_directory=True)
         for remote in (self.source, path):
-            with self.assertRaises(ops.Stop):
-                ops.download_directory(self.master, self.identity, str(remote), self.parent, "out")
+            with self.assertRaises(connection.Stop):
+                download.download_directory(self.master, self.identity, str(remote), self.parent, "out")
         path.unlink()
         os.mkfifo(self.source / "pipe")
-        with self.assertRaises(ops.Stop):
-            ops.download_directory(self.master, self.identity, str(self.source), self.parent, "out")
+        with self.assertRaises(connection.Stop):
+            download.download_directory(self.master, self.identity, str(self.source), self.parent, "out")
         self.assertEqual(list(self.parent.iterdir()), [])
 
     def test_framing_rejects_escape_duplicate_fields_and_truncation(self):
@@ -181,10 +183,10 @@ sys.exit(ssh_ops.watch_master(Path(sys.argv[2]), time.monotonic() + 10,
             b'{"type":"dir","path":["/escaped"]}\n',
             b'{"type":"dir","path":[],"path":[]}\n',
             b'{"type":"dir","path":[]}',
-            b"x" * (ops.HEADER_LIMIT + 1),
+            b"x" * (download.HEADER_LIMIT + 1),
         ):
-            with self.subTest(header=header[:100]), self.assertRaises(ops.Stop):
-                ops.frame(header, False)
+            with self.subTest(header=header[:100]), self.assertRaises(connection.Stop):
+                download.frame(header, False)
 
     def test_short_and_wrong_file_contents_fail_verification(self):
         digest = hashlib.sha256(b"correct").hexdigest()
@@ -195,25 +197,25 @@ sys.exit(ssh_ops.watch_master(Path(sys.argv[2]), time.monotonic() + 10,
             path.mkdir()
             fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
             try:
-                with self.assertRaises(ops.Stop):
-                    ops.directory_entries(io.BytesIO(prefix + payload), expected=expected, local=fd)
+                with self.assertRaises(connection.Stop):
+                    download.directory_entries(io.BytesIO(prefix + payload), expected=expected, local=fd)
             finally:
                 os.close(fd)
 
     def test_candidate_key_is_pinned_only_after_fingerprint_match(self):
         key = self.root / "key"
-        subprocess.run([ops.KEYGEN, "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
+        subprocess.run([connection.KEYGEN, "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
         public = key.with_suffix(".pub")
-        fingerprint = subprocess.check_output([ops.KEYGEN, "-E", "sha256", "-lf", public]).split()[1].decode()
+        fingerprint = subprocess.check_output([connection.KEYGEN, "-E", "sha256", "-lf", public]).split()[1].decode()
         directory = self.root / "lease"
         directory.mkdir(mode=0o700)
         target = SimpleNamespace(endpoint={"host": "example.test", "port": 2222}, effective={})
         args = SimpleNamespace(pin_key=public, fingerprint="SHA256:wrong")
-        with self.assertRaisesRegex(ops.Stop, "does not match"):
-            ops.known_host_pin(target, args, directory, time.monotonic() + 5)
+        with self.assertRaisesRegex(connection.Stop, "does not match"):
+            connection.known_host_pin(target, args, directory, time.monotonic() + 5)
         self.assertEqual(list(directory.iterdir()), [])
         args.fingerprint = fingerprint
-        options = ops.known_host_pin(target, args, directory, time.monotonic() + 5)
+        options = connection.known_host_pin(target, args, directory, time.monotonic() + 5)
         self.assertIn(str(directory / "known_hosts"), options["UserKnownHostsFile"])
         self.assertTrue((directory / "known_hosts").read_text().startswith("[example.test]:2222 ssh-ed25519 "))
 

@@ -7,6 +7,9 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import Literal
+
+PromptStatus = Literal["prompt", "submitted", "invalid", "unavailable", "canceled", "timeout"]
 
 DIALOG = """
 on run argv
@@ -25,12 +28,12 @@ end run
 """
 
 
-def set_status(path, status):
+def set_status(path: Path, status: PromptStatus) -> None:
     with path.open("w", encoding="ascii") as handle:
         handle.write(status + "\n")
 
 
-def claim_prompt(path):
+def claim_prompt(path: Path) -> bool:
     with path.open("r+", encoding="ascii") as handle:
         fcntl.flock(handle, fcntl.LOCK_EX)
         if handle.read().strip():
@@ -39,7 +42,7 @@ def claim_prompt(path):
         return True
 
 
-def stop(path, status):
+def stop(path: Path, status: PromptStatus) -> int:
     set_status(path, status)
     # Returning failure can become an empty password in OpenSSH. Wait for the
     # supervisor to terminate the process group instead of returning an answer.
@@ -47,7 +50,7 @@ def stop(path, status):
     return 1
 
 
-def main():
+def main() -> int:
     path = Path(os.environ["SSH_OPS_PROMPT_STATUS"])
     if not claim_prompt(path):
         return stop(path, "invalid")

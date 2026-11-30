@@ -25,7 +25,7 @@
 
 - **ReadOnly** dev checkout and its experiment diffs, previous topics, governance, README.md, VERSION, projections, existing user SSH and Skill configuration, and unrelated files.
 - **Written** The exact tracked paths below. Local maps and receipts live in /private/tmp/ssh-ops-remote-actions. Remote acceptance needs a separately authorized host and private local destination.
-- **Modify** Only the two existing skill files in the table. Topic-local records may be updated by their owners.
+- **Modify** Only the skill files and focused tests in the table. Topic-local records may be updated by their owners.
 - **Deleted** Zero tracked files. Cleanup is limited to task-owned runtime resources.
 
 ## Status / Allowed Transitions
@@ -42,7 +42,9 @@ Record observed state in the step artifact. The reviewed and committed planning 
 | plan/ssh-ops-remote-actions/ssh-ops-remote-actions.summary.md | Main Agent | Human handoff |
 | skills/ssh-ops/SKILL.md | Implementer | Entry point and authorization |
 | skills/ssh-ops/examples.md | Implementer | Runnable usage and scope |
-| skills/ssh-ops/scripts/ssh_ops.py | Implementer | Local supervisor, operations and delivery |
+| skills/ssh-ops/scripts/ssh_ops.py | Implementer | CLI, operation dispatch and bounded command results |
+| skills/ssh-ops/scripts/ssh_connection.py | Implementer | Trusted configuration, master verification and lease supervision |
+| skills/ssh-ops/scripts/ssh_download.py | Implementer | Local transfer validation, staging and exclusive delivery |
 | skills/ssh-ops/scripts/ssh_askpass.py | Implementer | Masked password prompt |
 | skills/ssh-ops/scripts/ssh_directory.py | Implementer | Read-only remote directory stream |
 | skills/ssh-ops/tests/test_ssh_ops.py | Implementer | Focused regression tests |

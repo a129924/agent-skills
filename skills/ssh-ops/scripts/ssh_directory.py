@@ -1,23 +1,29 @@
 """Emit a manifest or framed data for one absolute, no-follow directory tree."""
 
+from __future__ import annotations
+
 import hashlib
 import json
 import os
 import stat
 import sys
+from collections.abc import Iterator, Mapping
 from contextlib import ExitStack, contextmanager
+from typing import BinaryIO
 
 HEADER_LIMIT = 65536
 CHUNK = 65536
 
 
-def identity(info):
+def identity(info: os.stat_result) -> tuple[int, int, int, int, int, int]:
     return (info.st_dev, info.st_ino, info.st_mode, info.st_size,
             info.st_mtime_ns, info.st_ctime_ns)
 
 
 @contextmanager
-def open_entry(parent, name, is_dir, *, stable_contents=True):
+def open_entry(
+    parent: int, name: str, is_dir: bool, *, stable_contents: bool = True,
+) -> Iterator[tuple[int, os.stat_result]]:
     before = os.stat(name, dir_fd=parent, follow_symlinks=False)
     expected = stat.S_ISDIR if is_dir else stat.S_ISREG
     if not expected(before.st_mode):
@@ -39,7 +45,7 @@ def open_entry(parent, name, is_dir, *, stable_contents=True):
         os.close(fd)
 
 
-def components(path):
+def components(path: str) -> list[str]:
     if path == "/":
         return []
     parts = path.split("/")
@@ -51,7 +57,7 @@ def components(path):
 
 
 @contextmanager
-def source_root(parts):
+def source_root(parts: list[str]) -> Iterator[int]:
     with ExitStack() as stack:
         fd = os.open("/", os.O_RDONLY | os.O_DIRECTORY)
         stack.callback(os.close, fd)
@@ -62,14 +68,14 @@ def source_root(parts):
         yield fd
 
 
-def emit(out, record):
+def emit(out: BinaryIO, record: Mapping[str, object]) -> None:
     header = json.dumps(record, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     if len(header) >= HEADER_LIMIT:
         raise ValueError("source path exceeds header limit")
     out.write(header + b"\n")
 
 
-def walk(fd, path, out, manifest):
+def walk(fd: int, path: list[str], out: BinaryIO, manifest: bool) -> None:
     emit(out, {"type": "dir", "path": path})
     for name in sorted(os.listdir(fd)):
         name.encode("utf-8")
@@ -100,7 +106,7 @@ def walk(fd, path, out, manifest):
                 emit(out, {**record, "sha256": digest.hexdigest()})
 
 
-def main(mode, path):
+def main(mode: str, path: str) -> None:
     if mode not in ("probe", "manifest", "data"):
         raise ValueError("unsupported mode")
     if (not {os.open, os.stat} <= os.supports_dir_fd
