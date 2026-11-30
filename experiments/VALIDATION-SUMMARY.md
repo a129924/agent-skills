@@ -14,4 +14,27 @@
 
 ## 採用狀態
 
-補充驗證支持 Topic 2 的按需下載方向。現有 `ssh-ops` canonical 草稿已完成本機受控檢查與獨立複審。載入新版 Skill 後的實機下載，以及預設設定和 `-F` 搭配密碼或金鑰的完整矩陣，仍待驗收。
+Topic 2 的 `ssh-ops` Skill 與範例已通過獨立審查和本機受控驗證。PR #133 已合併至 `dev`，合併提交為 `d9b75776ef081d954da0d6612d157e0e871e2fdc`，本機 Topic 標籤為 `ssh-ops-download-pr133`。 [PR #133](https://github.com/a129924/agent-skills/pull/133) · [合併時的採用紀錄](../docs/feasibility-adoption.md)
+
+### 2026-11-27 · 正式 Skill 實機驗收
+
+| 案例 | 觀察 | 判定 |
+| --- | --- | --- |
+| 原生載入 | 在既有 macOS Codex 對話明確呼叫 `$ssh-ops`。兩份安裝檔內容與 `d9b7577` 一致。 | 通過 |
+| 真實單檔下載 | 以預設 SSH 設定和當次唯讀沙箱重用指定 socket。下載前後確認為同一 master。成品為 **63,319 bytes**，兩端 SHA-256 一致，本機模式為 `0600`。 | 通過 |
+| master 失效 | 使用者送出 `-O exit` 後，使用同一 socket 重試。控制檢查回傳 `255` 且無標準輸出，socket 已不存在。操作在 master 檢查階段停止，無替代連線、新檔或新增暫存。原成品的雜湊與權限再次核對一致。 | 通過 |
+
+觀察環境為 macOS、Codex CLI `0.172.0` 與 OpenSSH `10.2p1`。實測使用預設 SSH 設定，master 的登入方式未記錄。通過結論限本次實測條件，預設設定與 `-F` 搭配密碼或金鑰的完整矩陣仍待驗收。
+
+## ssh-ops 遠端操作擴充
+
+2026-11-30，PR #134 合併至 `dev`，合併提交為 `0dc73d28a2047a5b0a82c75ac23a921d07f49a84`。本機 Topic 標籤為 `ssh-ops-remote-actions-pr134`。這次擴充涵蓋逐次授權的非互動遠端指令、資料夾下載與當次登入。 [PR #134](https://github.com/a129924/agent-skills/pull/134) · [實作與驗收契約](../plan/ssh-ops-remote-actions/ssh-ops-remote-actions.plan.md)
+
+| 案例 | 觀察 | 判定 |
+| --- | --- | --- |
+| 本機回歸與 loopback SSH | 實作版以 loopback OpenSSH 和一次性 Codex 沙箱驗證指令執行、單檔與資料夾下載，以及 master 失效停機。合併前的 `df1f992` 通過 27 項測試、Pyright、Ruff 與 CLI `inspect` 冒煙測試。 | 通過各自的受控案例。 |
+| Codex Skill 探索 | Codex App Server 在隔離工作區列出新版 Skill，檔案 SHA-256 與 `df1f992` 一致。使用者層仍同時列出舊版。 | 探索通過。既有對話的原生呼叫仍待驗證。 |
+| 桌面遮蔽視窗 | 以一次性 Codex 沙箱執行新版登入，回報 `gui-unavailable`。該次改由使用者在 Terminal 建立 SSH master。 | 遮蔽視窗受阻，尚未驗證輸入密碼時的秘密隔離。 |
+| 外部 SSH 單檔下載 | 以 `df1f992` 和預設 SSH 設定，在停用直接網路的一次性沙箱內重用指定的 Terminal master。下載成品為 **63,319 bytes**，兩端 SHA-256 一致，本機模式為 `0600`。 | 通過本次外部主機的單檔案例。 |
+
+外部主機的通用指令、資料夾下載與 Docker 操作仍待驗收。

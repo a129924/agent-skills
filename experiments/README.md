@@ -7,3 +7,11 @@
 | [E001 · Codex 重用 OpenSSH 控制 socket](E001/README.md) | 原權限是否允許 Codex 跨回合重用已登入的 SSH master？ | 失敗。首輪觀察到 socket 存取被拒，本輪驗證已完成。 |
 
 [可行性驗證總覽](VALIDATION-SUMMARY.md) 列出 E001 的合併結果，以及不同權限條件下的兩項補充驗證。原始紀錄保留各自的證據與適用範圍。
+
+## Topic 2 採用進度
+
+`ssh-ops` Skill 已隨 PR #133 合併至 `dev`。首輪實機驗收通過原生 `$ssh-ops` 載入、真實單檔下載與 master 失效停機。結果適用於本次實測設定，完整設定矩陣仍待驗收。 [PR #133](https://github.com/a129924/agent-skills/pull/133) · [採用與實機驗收](VALIDATION-SUMMARY.md#採用狀態)
+
+## ssh-ops 遠端操作擴充
+
+PR #134 已合併至 `dev`，加入逐次授權的遠端指令、資料夾下載與遮蔽密碼登入入口。新版已透過 Terminal master 完成外部 SSH 單檔下載。Codex 受限沙箱無法開啟遮蔽視窗，密碼隔離與外部 Docker 操作仍待實機驗收。 [PR #134](https://github.com/a129924/agent-skills/pull/134) · [新版驗收結果](VALIDATION-SUMMARY.md#ssh-ops-遠端操作擴充)
