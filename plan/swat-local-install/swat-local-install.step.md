@@ -7,7 +7,7 @@
 - [X] Implementer 完成四份 canonical skill 檔案。
 - [X] 完成實機與受控案例。Reviewer 獨立複審判定 `approved`。
 - [X] Phase 4.5 核對目標、平台、文件路徑與驗收證據。
-- [ ] 提交、push 並驗證 Draft PR，交人審閱。
+- [X] 提交、push，並驗證 Draft PR [#137](https://github.com/a129924/agent-skills/pull/137) 開往 `dev`。
 
 ## Actionable Steps
 
@@ -20,7 +20,7 @@
 
 - Branch 為 `feat/andrew/swat-local-install`，基線為 `dev` 的 `8b3aa4c11670e933fabe774f787797d078854ba2`。
 - 獨立審查初次發現：專案路徑切換失敗後仍可能執行 uv。兩段命令均改為 `cd` 成功才同步，新建環境於正式同步前再核對目標路徑。複審為 `approved`，零 blocking issues。
-- 使用者授權同題目提交、push 及一個 Draft PR。待核對實際 PR 後交人審閱。
+- 使用者授權同題目提交、push 及一個 Draft PR。GitHub 已確認 PR #137 是 Draft，等待人工審閱。
 
 ### 驗收證據
 
