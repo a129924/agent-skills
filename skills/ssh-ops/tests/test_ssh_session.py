@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import select
 import subprocess
 import sys
 import tempfile
@@ -136,6 +137,71 @@ class ProtocolTests(unittest.TestCase):
             with self.assertRaisesRegex(Stop, "changed"):
                 with open_destination(parent, identity):
                     self.fail("replacement directory received write authority")
+
+
+class WorkerExitTests(unittest.TestCase):
+    def exercise_worker(self, *, stop):
+        fixture = """
+import sys
+import time
+from types import SimpleNamespace
+from unittest.mock import patch
+import ssh_session_worker as worker
+
+def execute(*args):
+    worker.send("running")
+    try:
+        time.sleep(float(sys.argv[1]))
+        return {"status": "ok"}
+    finally:
+        worker.send("operation-cleaned")
+
+master = SimpleNamespace(identity=lambda: (1, 2, 3), require_same=lambda identity: None)
+with patch.object(worker, "Target"), patch.object(worker, "Master", return_value=master), patch.object(worker, "execute_operation", execute):
+    raise SystemExit(worker.main())
+"""
+        scripts = Path(__file__).resolve().parents[1] / "scripts"
+        process = subprocess.Popen([sys.executable, "-B", "-c", fixture, "30" if stop else "0.2"],
+                                   cwd=scripts, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE)
+        self.addCleanup(self.close_worker, process)
+        assert process.stdin is not None and process.stdout is not None and process.stderr is not None
+        setup = {"request": intent(), "config": "/fixture", "socket": "/fixture",
+                 "identity": [1, 2, 3], "deadline": time.monotonic() + 30, "destination": None}
+        process.stdin.write(encode(setup))
+        process.stdin.flush()
+        self.assertTrue(select.select([process.stdout], [], [], 5)[0])
+        self.assertEqual(decode(process.stdout.readline())["kind"], "prepared")
+        process.stdin.write(encode({"kind": "dispatch"}))
+        process.stdin.flush()
+        self.assertTrue(select.select([process.stdout], [], [], 5)[0])
+        self.assertEqual(decode(process.stdout.readline())["kind"], "running")
+        if stop:
+            process.stdin.close()
+        # The successful worker must exit while the supervisor's writer is
+        # still open. Closing it here could conceal the finalization crash.
+        returncode = process.wait(timeout=5)
+        messages = [decode(line) for line in process.stdout]
+        errors = process.stderr.read().decode(errors="replace")
+        self.assertEqual(returncode, 1 if stop else 0, errors)
+        self.assertEqual(messages, [{"kind": "operation-cleaned"}] if stop else
+                         [{"kind": "operation-cleaned"}, {"kind": "result", "result": {"status": "ok"}}])
+        self.assertEqual(errors, "")
+
+    @staticmethod
+    def close_worker(process):
+        if process.poll() is None:
+            process.kill()
+        process.wait()
+        for stream in (process.stdin, process.stdout, process.stderr):
+            if stream is not None:
+                stream.close()
+
+    def test_worker_exits_while_supervisor_input_stays_open(self):
+        self.exercise_worker(stop=False)
+
+    def test_worker_cleans_up_if_supervisor_closes_input_during_operation(self):
+        self.exercise_worker(stop=True)
 
 
 class Writer:

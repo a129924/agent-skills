@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import os
+import select
 import signal
 import sys
 import threading
 import time
 from argparse import Namespace
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 from ssh_connection import Master, Stop, Target
@@ -23,6 +26,32 @@ def send(name: str, **values: object) -> None:
 def terminate(_number, _frame) -> None:
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
     raise KeyboardInterrupt
+
+
+@contextmanager
+def watch_dispatcher(dispatcher: int) -> Iterator[None]:
+    finished, notify = os.pipe()
+
+    def wait_for_stop() -> None:
+        # The supervisor closes its input pipe to cancel. Readiness also
+        # catches unexpected input without sharing a buffered Python stream.
+        ready, _, _ = select.select([dispatcher, finished], [], [])
+        if finished not in ready:
+            os.kill(os.getpid(), signal.SIGTERM)
+
+    watcher = threading.Thread(target=wait_for_stop, name="ssh-dispatcher")
+    try:
+        watcher.start()
+        yield
+    finally:
+        # EOF on the private pipe releases the watcher before Python shutdown,
+        # even while the supervisor still holds its end of stdin open.
+        os.close(notify)
+        try:
+            if watcher.ident is not None:
+                watcher.join()
+        finally:
+            os.close(finished)
 
 
 def run() -> None:
@@ -45,18 +74,12 @@ def run() -> None:
     if read(sys.stdin.buffer) != {"kind": "dispatch"}:
         raise Stop("worker", "operation was not released")
 
-    def watch_dispatcher() -> None:
-        # The owning supervisor holds the write end through result delivery.
-        try:
-            sys.stdin.buffer.read(1)
-        finally:
-            os.kill(os.getpid(), signal.SIGTERM)
-
-    threading.Thread(target=watch_dispatcher, daemon=True).start()
-    budget = 600 if request.operation.startswith("download-") else 120
-    master.deadline = min(deadline, time.monotonic() + budget)
-    master.require_same(observed)
-    send("result", result=execute_operation(args, master, observed))
+    with watch_dispatcher(sys.stdin.fileno()):
+        budget = 600 if request.operation.startswith("download-") else 120
+        master.deadline = min(deadline, time.monotonic() + budget)
+        master.require_same(observed)
+        result = execute_operation(args, master, observed)
+    send("result", result=result)
 
 
 def main() -> int:
