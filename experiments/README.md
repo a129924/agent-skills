@@ -15,3 +15,7 @@
 ## ssh-ops 遠端操作擴充
 
 PR #134 已合併至 `dev`，加入逐次授權的遠端指令、資料夾下載與遮蔽密碼登入入口。新版已透過 Terminal master 完成外部 SSH 單檔下載。Codex 受限沙箱無法開啟遮蔽視窗，密碼隔離與外部 Docker 操作仍待實機驗收。 [PR #134](https://github.com/a129924/agent-skills/pull/134) · [新版驗收結果](VALIDATION-SUMMARY.md#ssh-ops-遠端操作擴充)
+
+## SWAT Docker 建置與本機驗證
+
+`swat-docker-build` 已隨 PR #135 合併至 `dev`。`linux/amd64` 全新建置與離線匯入通過。`linux/ppc64le` 在 Docker Desktop 模擬環境以獨立測試映像通過離線匯入，完整應用映像與實體機上的 CAS 連線仍待驗證。 [PR #135](https://github.com/a129924/agent-skills/pull/135) · [驗證結果](VALIDATION-SUMMARY.md#swat-docker-建置與本機驗證)

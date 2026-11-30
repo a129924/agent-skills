@@ -38,3 +38,13 @@ Topic 2 的 `ssh-ops` Skill 與範例已通過獨立審查和本機受控驗證�
 | 外部 SSH 單檔下載 | 以 `df1f992` 和預設 SSH 設定，在停用直接網路的一次性沙箱內重用指定的 Terminal master。下載成品為 **63,319 bytes**，兩端 SHA-256 一致，本機模式為 `0600`。 | 通過本次外部主機的單檔案例。 |
 
 外部主機的通用指令、資料夾下載與 Docker 操作仍待驗收。
+
+## SWAT Docker 建置與本機驗證
+
+2026-11-30，PR #135 合併至 `dev`，合併提交為 `0318c34ea6d3969378b8f53716a224ac1331fadd`。本機 Topic 標籤為 `swat-docker-build-pr135`。Skill 依容器映像的目標 OS 分流，提供 Linux 建置、既有映像驗證與排錯。 [PR #135](https://github.com/a129924/agent-skills/pull/135) · [Skill 原始檔](../skills/swat-docker-build/SKILL.md)
+
+| 案例 | 觀察 | 判定與限制 |
+| --- | --- | --- |
+| `linux/amd64` 全新建置 | 從 PoC 提交 `64127ca` 以 `--no-cache` 建置。`docker image inspect` 確認架構，以同一映像 ID 在無網路容器中成功匯入 SWAT，版本 `1.17.2` 與鎖定檔一致。 | **建置與離線匯入通過。** |
+| `linux/ppc64le` 離線匯入 | 在 Docker Desktop 模擬環境，以 Debian Python 3.11 建立獨立測試映像。沿用嘉義提交 `caca138` 鎖定且通過 SHA-256 核對的 REST-only SWAT。確認映像架構後，以同一映像 ID 離線匯入，版本為 `1.13.3`。 | **離線匯入通過。** 證據限該測試映像及模擬環境。 |
+| `linux/ppc64le` 完整嘉義配方 | 原配方在編譯 `httptools` 時缺少 `gcc`。暫存 builder 補齊 C／C++ 工具後，`httptools` 與 `ujson` 編譯完成。NumPy 與 pandas 仍在編譯時，獨立映像已通過匯入，因此停止完整建置。 | **完整應用映像仍待驗證。** 實體機執行與 CAS 連線留待後續驗收。 |
