@@ -48,3 +48,16 @@ Topic 2 的 `ssh-ops` Skill 與範例已通過獨立審查和本機受控驗證�
 | `linux/amd64` 全新建置 | 從 PoC 提交 `64127ca` 以 `--no-cache` 建置。`docker image inspect` 確認架構，以同一映像 ID 在無網路容器中成功匯入 SWAT，版本 `1.17.2` 與鎖定檔一致。 | **建置與離線匯入通過。** |
 | `linux/ppc64le` 離線匯入 | 在 Docker Desktop 模擬環境，以 Debian Python 3.11 建立獨立測試映像。沿用嘉義提交 `caca138` 鎖定且通過 SHA-256 核對的 REST-only SWAT。確認映像架構後，以同一映像 ID 離線匯入，版本為 `1.13.3`。 | **離線匯入通過。** 證據限該測試映像及模擬環境。 |
 | `linux/ppc64le` 完整嘉義配方 | 原配方在編譯 `httptools` 時缺少 `gcc`。暫存 builder 補齊 C／C++ 工具後，`httptools` 與 `ujson` 編譯完成。NumPy 與 pandas 仍在編譯時，獨立映像已通過匯入，因此停止完整建置。 | **完整應用映像仍待驗證。** 實體機執行與 CAS 連線留待後續驗收。 |
+
+## SWAT 本機安裝與離線驗證
+
+2026-11-30，PR #137 合併至 `dev`，合併提交為 `7978da8285311906e8608a965fd9b4d855c7b5de`。本機 Topic 標籤為 `swat-local-install-pr137`。首版提供 macOS Apple Silicon 原生 arm64 的 uv 專案安裝、離線匯入與本機排錯。 [PR #137](https://github.com/a129924/agent-skills/pull/137) · [Skill 原始檔](../skills/swat-local-install/SKILL.md) · [驗收證據](../plan/swat-local-install/swat-local-install.step.md#驗收證據)
+
+| 案例 | 觀察 | 判定與限制 |
+| --- | --- | --- |
+| 全新虛擬環境 | 在 macOS `26.5.2` arm64 使用 PoC 提交 `64127ca` 的暫存副本、原生 CPython `3.9.21` 與 uv `0.9.2` 依鎖定資料安裝。以該 venv 的 Python 離線匯入，模組位於 venv 內，模組與發行物版本均為 `1.17.2`。`pyproject.toml` 與 `uv.lock` 的雜湊在安裝前後一致。 | **鎖定安裝與離線匯入通過。** |
+| 既有環境預檢 | 在已安裝的 venv 執行鎖定 dry run，uv 回報 `Would make no changes`。 | **預檢通過。** 此案例只涵蓋 dry run。 |
+| 不相容 Python | 對要求 `>=3.10` 的暫存專案指定 CPython `3.9.21`。uv 回傳 `2` 並指出版本衝突，目的 venv 未建立。 | **拒絕不相容環境符合預期。** |
+| 解譯器與套件排查 | 受控案例區分選錯 Python 與正確 venv 未裝 SWAT，並確認專案路徑不存在時未執行 uv。 | **受控案例通過。** 原生載入錯誤僅以靜態例證檢查。 |
+
+實測結果限本次原生 macOS arm64 設定。macOS Intel、Rosetta、Windows、Linux、其他平台的安裝，以及 CAS 連線均未實測。

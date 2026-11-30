@@ -19,3 +19,7 @@ PR #134 已合併至 `dev`，加入逐次授權的遠端指令、資料夾下載
 ## SWAT Docker 建置與本機驗證
 
 `swat-docker-build` 已隨 PR #135 合併至 `dev`。`linux/amd64` 全新建置與離線匯入通過。`linux/ppc64le` 在 Docker Desktop 模擬環境以獨立測試映像通過離線匯入，完整應用映像與實體機上的 CAS 連線仍待驗證。 [PR #135](https://github.com/a129924/agent-skills/pull/135) · [驗證結果](VALIDATION-SUMMARY.md#swat-docker-建置與本機驗證)
+
+## SWAT 本機安裝與離線驗證
+
+`swat-local-install` 已隨 PR #137 合併至 `dev`。macOS Apple Silicon 上，以原生 CPython `3.9.21` 在全新 uv 專案虛擬環境安裝並離線匯入 SWAT `1.17.2`。既有環境的 dry run 與不相容 Python 的診斷也已驗證。其他平台安裝及 CAS 連線未實測。 [PR #137](https://github.com/a129924/agent-skills/pull/137) · [驗證結果](VALIDATION-SUMMARY.md#swat-本機安裝與離線驗證)
