@@ -13,10 +13,13 @@ import time
 from ssh_connection import Stop, seconds_left
 from ssh_session_protocol import FRAME_LIMIT, Request, connect, decode, encode
 
+CODE_LINE_LENGTH = 17  # 16 hexadecimal characters and a newline
+
 
 def run(request: Request) -> int:
     deadline = time.monotonic() + 900
     pending = bytearray()
+    code_line = bytearray()
     awaiting_code = False
     with connect() as channel:
         channel.sendall(encode({"kind": "start", "version": 1, "request": request.wire()}))
@@ -42,10 +45,14 @@ def run(request: Request) -> int:
                 if len(pending) > FRAME_LIMIT:
                     raise Stop("handoff", "App message exceeded its size limit")
             if awaiting_code and sys.stdin.fileno() in readable:
-                line = os.read(sys.stdin.fileno(), 128)
-                if not re.fullmatch(rb"[A-F0-9]{16}\n", line):
+                chunk = os.read(sys.stdin.fileno(), CODE_LINE_LENGTH + 1 - len(code_line))
+                code_line.extend(chunk)
+                if chunk and b"\n" not in code_line and len(code_line) < CODE_LINE_LENGTH:
+                    continue
+                if not chunk or len(code_line) != CODE_LINE_LENGTH or not re.fullmatch(rb"[A-F0-9]+\n", code_line):
                     raise Stop("handoff", "expected the code on its own line from the original conversation")
-                channel.sendall(encode({"kind": "redeem", "task": request.task, "code": line[:-1].decode()}))
+                channel.sendall(encode({"kind": "redeem", "task": request.task, "code": code_line[:-1].decode()}))
+                code_line.clear()
                 awaiting_code = False
 
 

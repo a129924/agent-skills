@@ -12,11 +12,12 @@ import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from ssh_connection import Stop  # noqa: E402
 from ssh_download import destination_identity, open_destination  # noqa: E402
+import ssh_session_client as client  # noqa: E402
 from ssh_session_config import Snapshot  # noqa: E402
 from ssh_session_protocol import FRAME_LIMIT, Request, decode, encode  # noqa: E402
 from ssh_session_supervisor import Session, require_same_python_runtime  # noqa: E402
@@ -137,6 +138,48 @@ class ProtocolTests(unittest.TestCase):
             with self.assertRaisesRegex(Stop, "changed"):
                 with open_destination(parent, identity):
                     self.fail("replacement directory received write authority")
+
+
+class ClientHandoffTests(unittest.TestCase):
+    def exchange(self, fragments, *, closure, outcome):
+        request = Request.parse(intent())
+        app_fd, input_fd = 7, 8
+        app = MagicMock()
+        app.__enter__.return_value = app
+        app.fileno.return_value = app_fd
+        app.recv.side_effect = [encode({"kind": "enter-code"}), closure]
+        readiness = [([app_fd], [], []), *[([input_fd], [], []) for _ in fragments], ([app_fd], [], [])]
+        with (patch.object(client, "connect", return_value=app),
+              patch.object(client.sys, "stdin", SimpleNamespace(fileno=lambda: input_fd)),
+              patch.object(client.os, "read", side_effect=fragments),
+              patch.object(client.select, "select", side_effect=readiness) as select_next,
+              patch("builtins.print")):
+            if isinstance(outcome, str):
+                with self.assertRaisesRegex(Stop, outcome):
+                    client.run(request)
+            else:
+                self.assertEqual(client.run(request), outcome)
+            for call in select_next.call_args_list[1:len(fragments)+1]:
+                self.assertEqual(call.args[0], [app_fd, input_fd])
+                self.assertGreater(call.args[3], 0)
+        return [decode(call.args[0]) for call in app.sendall.call_args_list]
+
+    def test_fragmented_code_redeems_only_once(self):
+        sent = self.exchange([b"ABCDEF12", b"34567890", b"\n"],
+                             closure=encode({"kind": "closed", "outcome": "ok", "state": "closed"}),
+                             outcome=0)
+        self.assertEqual(sent[-1], {"kind": "redeem", "task": intent()["task"], "code": "ABCDEF1234567890"})
+        self.assertEqual([item["kind"] for item in sent], ["start", "redeem"])
+
+    def test_partial_code_does_not_prevent_app_closure(self):
+        sent = self.exchange([b"ABCDEF12"], closure=b"", outcome="App closed")
+        self.assertEqual([item["kind"] for item in sent], ["start"])
+
+    def test_partial_code_eof_and_oversize_are_rejected(self):
+        for fragments in ([b"ABCDEF12", b""], [b"A"*16, b"BB"]):
+            with self.subTest(fragments=fragments):
+                sent = self.exchange(fragments, closure=b"", outcome="expected the code")
+                self.assertEqual([item["kind"] for item in sent], ["start"])
 
 
 class WorkerExitTests(unittest.TestCase):
