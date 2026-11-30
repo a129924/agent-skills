@@ -8,10 +8,10 @@ import json
 import os
 import re
 import shlex
-import shutil
+import secrets
+import stat
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 from collections.abc import Iterator, Sequence
@@ -124,35 +124,70 @@ def copy_bytes(source: IO[bytes], sink: IO[bytes], count: int | None = None) -> 
     return size, digest.hexdigest()
 
 
+def destination_identity(parent: Path) -> tuple[int, int]:
+    info = os.stat(parent, follow_symlinks=False)
+    if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid()
+            or info.st_mode & 0o077 or parent.resolve() != parent):
+        raise Stop("destination", "destination must be a resolved private directory")
+    return info.st_dev, info.st_ino
+
+
+@contextmanager
+def open_destination(parent: Path, expected: Sequence[int] | None) -> Iterator[tuple[int, tuple[int, int]]]:
+    identity = destination_identity(parent)
+    if expected is not None and tuple(expected) != identity:
+        raise Stop("destination", "approved destination changed")
+    fd = os.open(parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        info = os.fstat(fd)
+        if ((info.st_dev, info.st_ino) != identity or info.st_uid != os.getuid()
+                or info.st_mode & 0o077):
+            raise Stop("destination", "approved destination changed")
+        yield fd, identity
+    finally:
+        os.close(fd)
+
+
+def require_destination(parent: Path, identity: tuple[int, int]) -> None:
+    if destination_identity(parent) != identity:
+        raise Stop("destination", "approved destination changed")
+
+
 def download_file(
     master: DownloadMaster, identity: MasterIdentity, remote: str, parent: Path, name: str,
+    expected_parent: Sequence[int] | None = None,
 ) -> FileResult:
     folder, base = remote.rsplit("/", 1)
     if not base:
         raise Stop("source", "expected a regular file path")
     folder = folder or "/"
     quoted_dir, file_arg = shlex.quote(folder), shlex.quote("./" + base)
-    preflight = (f"cd -P {quoted_dir} && [ \"$(pwd -P)\" = {quoted_dir} ] && "
-                 f"[ ! -L {file_arg} ] && [ -f {file_arg} ] && [ -r {file_arg} ]")
-    fd, temporary = tempfile.mkstemp(prefix=".ssh-file-", dir=parent)
-    try:
-        with os.fdopen(fd, "wb") as sink:
-            with remote_stream(master, f"{preflight} && cat < {file_arg}") as source:
-                size, actual = copy_bytes(source, sink)
-        with remote_stream(master, f"{preflight} && sha256sum < {file_arg}") as source:
-            result = source.read(72)
-            if not re.fullmatch(rb"[0-9a-f]{64}  -\n", result) or source.read(1):
-                raise Stop("integrity", "expected exactly one valid remote SHA-256 digest")
-        if actual != result[:64].decode():
-            raise Stop("integrity", "single-file SHA-256 mismatch")
-        master.require_same(identity)
+    preflight = (f'cd -P {quoted_dir} && [ "$(pwd -P)" = {quoted_dir} ] && '
+                 f'[ ! -L {file_arg} ] && [ -f {file_arg} ] && [ -r {file_arg} ]')
+    with open_destination(parent, expected_parent) as (parent_fd, observed):
+        temporary = ".ssh-file-" + secrets.token_hex(12)
+        fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                     0o600, dir_fd=parent_fd)
         try:
-            os.link(temporary, parent / name, follow_symlinks=False)
-        except OSError:
-            raise Stop("install", "exclusive file install failed") from None
-        return {"status": "ok", "path": str(parent / name), "bytes": size, "sha256": actual, "mode": "0600"}
-    finally:
-        Path(temporary).unlink(missing_ok=True)
+            with os.fdopen(fd, "wb") as sink:
+                with remote_stream(master, f"{preflight} && cat < {file_arg}") as source:
+                    size, actual = copy_bytes(source, sink)
+            with remote_stream(master, f"{preflight} && sha256sum < {file_arg}") as source:
+                result = source.read(72)
+                if not re.fullmatch(rb"[0-9a-f]{64}  -\n", result) or source.read(1):
+                    raise Stop("integrity", "expected exactly one valid remote SHA-256 digest")
+            if actual != result[:64].decode():
+                raise Stop("integrity", "single-file SHA-256 mismatch")
+            master.require_same(identity)
+            require_destination(parent, observed)
+            try:
+                os.link(temporary, name, src_dir_fd=parent_fd, dst_dir_fd=parent_fd,
+                        follow_symlinks=False)
+            except OSError:
+                raise Stop("install", "exclusive file install failed") from None
+        finally:
+            os.unlink(temporary, dir_fd=parent_fd)
+    return {"status": "ok", "path": str(parent / name), "bytes": size, "sha256": actual, "mode": "0600"}
 
 
 def unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
@@ -261,8 +296,20 @@ def exclusive_rename(parent: int, temporary: str, name: str) -> None:
         raise Stop("install", "exclusive directory install failed")
 
 
+def remove_staging_tree(parent: int, name: str) -> None:
+    with local_dir(parent, (name,)) as folder:
+        for child in os.listdir(folder):
+            info = os.stat(child, dir_fd=folder, follow_symlinks=False)
+            if stat.S_ISDIR(info.st_mode):
+                remove_staging_tree(folder, child)
+            else:
+                os.unlink(child, dir_fd=folder)
+    os.rmdir(name, dir_fd=parent)
+
+
 def download_directory(
     master: DownloadMaster, identity: MasterIdentity, remote: str, parent: Path, name: str,
+    expected_parent: Sequence[int] | None = None,
 ) -> DirectoryResult:
     walker = Path(__file__).with_name("ssh_directory.py").read_text(encoding="utf-8")
     prefix = "python3 -I -c " + shlex.quote(walker)
@@ -270,35 +317,34 @@ def download_directory(
     def remote_mode(mode: Literal["probe", "manifest", "data"]) -> AbstractContextManager[IO[bytes]]:
         return remote_stream(master, f"{prefix} {mode} {shlex.quote(remote)}")
 
-    with remote_mode("probe") as stream:
-        if stream.read(22) != b"ssh-ops-directory-v1\n" or stream.read(1):
-            raise Stop("source", "remote Python capability probe failed")
-    with remote_mode("manifest") as stream:
-        before = directory_entries(stream)
-    master.require_same(identity)
-    parent_fd = os.open(parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    stage = None
-    try:
-        stage = Path(tempfile.mkdtemp(prefix=".ssh-tree-", dir=parent))
-        with local_dir(parent_fd, [stage.name]) as local:
-            with remote_mode("data") as stream:
-                try:
-                    observed = directory_entries(stream, expected=before, local=local)
-                except FileExistsError:
-                    raise Stop("destination", "local filesystem name collision") from None
+    with open_destination(parent, expected_parent) as (parent_fd, approved):
+        with remote_mode("probe") as stream:
+            if stream.read(22) != b"ssh-ops-directory-v1\n" or stream.read(1):
+                raise Stop("source", "remote Python capability probe failed")
         with remote_mode("manifest") as stream:
-            after = directory_entries(stream)
-        if before != after:
-            raise Stop("integrity", "remote directory changed during transfer")
+            before = directory_entries(stream)
         master.require_same(identity)
-        exclusive_rename(parent_fd, stage.name, name)
-        stage = None
-    finally:
+        stage = ".ssh-tree-" + secrets.token_hex(12)
+        os.mkdir(stage, 0o700, dir_fd=parent_fd)
         try:
-            if stage is not None:
-                shutil.rmtree(stage)
+            with local_dir(parent_fd, [stage]) as local:
+                with remote_mode("data") as stream:
+                    try:
+                        observed = directory_entries(stream, expected=before, local=local)
+                    except FileExistsError:
+                        raise Stop("destination", "local filesystem name collision") from None
+            with remote_mode("manifest") as stream:
+                after = directory_entries(stream)
+            if before != after:
+                raise Stop("integrity", "remote directory changed during transfer")
+            master.require_same(identity)
+            require_destination(parent, approved)
+            exclusive_rename(parent_fd, stage, name)
         finally:
-            os.close(parent_fd)
+            try:
+                remove_staging_tree(parent_fd, stage)
+            except FileNotFoundError:
+                pass
     files = [entry[0] for entry in observed.values() if len(entry) == 2]
     return {"status": "ok", "path": str(parent / name), "files": len(files),
             "bytes": sum(files), "verified": "sha256"}

@@ -2,6 +2,34 @@
 
 Resolve the reviewed skill directory and set runner to its absolute scripts/ssh_ops.py path. The values below are illustrative.
 
+## Finder session
+
+Build once from this reviewed skill checkout for local use. Use a private external build directory, an existing Python 3.9 or newer and the absolute **native** Mach-O Codex executable. For an npm installation, the native binary is inside the architecture-specific Codex package. The shell launcher may depend on a PATH Finder does not inherit.
+
+~~~bash
+bash macos/build-app.sh /private/tmp/ssh-session-ui/build /absolute/python3 /absolute/native-codex
+~~~
+
+The user opens the resulting `SSH Session.app` in Finder. First use `ssh_ops.py inspect` to resolve the selector and confirm the account, host, port, config and exact operation in the requesting conversation. Use a new random 32-hex-digit task identifier. For reference, this shows the shape of a non-secret request:
+
+~~~json
+{"task":"9360919a03464b19bb66af73026aba89","target":"reports","user":"reports","host":"reports.example","port":22,"operation":"exec","command":"hostname && id -un"}
+~~~
+
+Set optional `config` to a trusted absolute `-F` path. An independently verified first-use SHA-256 `fingerprint` can accompany the absolute `pin_key` path containing the matching public key. Downloads specify `remote`, `parent` and `name` in place of `command`. Authorize only the exact request.
+
+Run the App client using the supported one-shot permission mechanism for the original invocation. Keep stdin available and retain its tool session ID across the user turn. The exact broker socket is `/private/tmp/ssh-session-<uid>/handoff`. Verify the directory and socket belong to the current user. A macOS CLI payload is:
+
+~~~bash
+broker="/private/tmp/ssh-session-$(/usr/bin/id -u)/handoff"
+codex sandbox --permission-profile ssh-session-bridge --include-managed-config \
+  -c 'permissions.ssh-session-bridge.extends=":read-only"' \
+  -c 'permissions.ssh-session-bridge.network.enabled=false' \
+  --allow-unix-socket "$broker" -- python3 -B "$runner_dir/ssh_session_client.py" --request "$approved_request"
+~~~
+
+The App displays the request for confirmation and enables its secure field only after strict SSH host verification. The client emits `enter-code` without the code. Ask the user to copy the displayed code and paste it into the same conversation. Pass it as one line to the original client stdin. It is not a password. Continue polling until the client has a final frame. A task cannot move to another client. Permission denial, an unavailable original tool invocation or failed closure is explicit. The worker uses only the exact master socket and an approved write destination for downloads. Preserve any committed download after an interruption and verify the destination before considering a new task.
+
 ## Resolve the destination
 
 The user can say “登入 reports.example，帳號是 reports” or give reports@reports.example. Pass a configured alias as the target if the user uses one.
