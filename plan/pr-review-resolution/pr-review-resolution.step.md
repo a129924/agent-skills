@@ -6,7 +6,7 @@
 - [x] 確認獨立 feature worktree 與 `dev` 基線。
 - [x] 完成四份 canonical Skill 文件與受控案例走查。
 - [x] 完成獨立 Reviewer 複審及 Phase 4.5 契約核對。
-- [ ] 確認遠端 commit、Draft PR 與人工交接。結果以 summary 為準。
+- [x] 推送 topic commits 並確認 [Draft PR #138](https://github.com/a129924/agent-skills/pull/138) 開往 `dev`。等待人工審閱。
 
 ## Actionable Steps
 
