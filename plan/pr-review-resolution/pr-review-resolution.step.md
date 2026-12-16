@@ -22,3 +22,9 @@
 - 結構檢查核對四份文件、10 個必備章節、相對連結與空白。Inventory 在暫存目錄生成 66 筆，其中一筆為此 Skill。既有 inventory 測試 8 項通過。
 - 以受控案例靜態走查五類判斷、分頁、outdated 與多 findings、部分失敗、回覆成功後 resolve 重試、head 或 thread 競態、重審去重、零 threads 及不可信 review 內容。驗收未對真實 PR 執行 Skill 的留言或 resolve 操作。
 - 本機未提供獨立 Copilot 掃描，沒有送交 Copilot 回饋。獨立 Skill Reviewer 針對實際文件執行審查。
+
+### PR #138 獨立審閱回修
+
+- 接受 P2。Open Ready 與 Open Draft 各依使用者授權、repo 規則及工具權限決定讀寫。純評估及 Closed／Merged 維持唯讀。
+- 接受兩項 P3。補充混合判斷的完整成功流程，以及中斷後零 threads 的預設 no-op 與明示重審路徑。恢復時重新核對既有驗證、精確遠端 head 與 thread 證據，再走原有 eligibility 與去重檢查。
+- 獨立 Reviewer 回修複審為 `approved`，零阻擋項。結構、metadata、相對連結、契約與案例檢查通過。既有 inventory 測試 8 項通過。暫存 inventory 維持 66 筆，只有本 Skill 雜湊變動。受控案例未觸發真實 GitHub 寫入。

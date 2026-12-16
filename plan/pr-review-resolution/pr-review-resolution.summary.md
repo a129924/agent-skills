@@ -2,13 +2,14 @@
 
 ## current state
 
-已完成 canonical Skill 並推送至 `feat/andrew/pr-review-resolution`。GitHub 已核實 [Draft PR #138](https://github.com/a129924/agent-skills/pull/138) 為開啟中的 Draft，base 為 `dev`。人工審閱待開始。
+已完成 canonical Skill 並推送至 `feat/andrew/pr-review-resolution`。GitHub 已核實 [Draft PR #138](https://github.com/a129924/agent-skills/pull/138) 為開啟中的 Draft，base 為 `dev`。人工審閱提出一項 P2 與兩項 P3，回修已通過獨立複審，交人工複閱。
 
 ## completed
 
 - 在獨立 feature worktree 從 `dev` 的 `6c937d5` 開始。獨立計畫審查與 Skill 複審均為 `approved`，零阻擋項。已核對鎖定契約及寫入範圍。
 - Planning baseline 為 `acdd419`，實作為 `13bb35a`。四份 canonical Skill 文件涵蓋單輪執行、判斷政策、GitHub 操作及受控案例。
 - 通過文件結構、連結、範圍與暫存 inventory 檢查。既有 inventory 測試 8 項通過。受控案例採文件契約走查。
+- PR 回修統一 Ready／Draft 的授權判斷，補上完整成功案例與中斷後的明示重審路徑。已重跑文件、契約與 inventory 檢查，詳細結果見進度紀錄。
 
 本機審閱證據位於 `/private/tmp/pr-review-resolution/`。
 

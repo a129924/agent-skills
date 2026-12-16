@@ -4,9 +4,14 @@ Use GitHub CLI, GraphQL, a connector, or an equivalent tool that supplies the re
 
 ## Bind target and read all context
 
+| PR state | Allowed execution |
+| --- | --- |
+| Open, ready or draft | Use the user's authorized scope. Assessment-only requests are always read-only. Perform writes only where repository rules and actual tool permissions allow them. |
+| Closed or merged | Read-only. |
+
 - Match the host, base repository and PR number or node ID. Record PR state, draft flag, head repository, branch ref and SHA. For a fork, check both the actual head repository/ref and whether the authorized identity can write there. A same-named branch in the base repo is insufficient.
 - In GraphQL, paginate `pullRequest.reviewThreads` and the `comments` connection of each relevant thread to completion, following `hasNextPage` and `endCursor` independently. Retain thread IDs, `isResolved`, `isOutdated`, anchors and review associations. Use published review comments. An incomplete or failed read must be identified as such, including a response that returns data with relevant errors.
-- Before writing, ensure observed versions and scope still apply. Recheck whether a thread is resolved, reopened, or has gained or materially changed relevant content. If the head or relevant base has changed unexpectedly, stop affected writes unless the new baseline has been fully assessed and verified. Never infer clearance from a partial response.
+- Before writing, confirm the PR is still open and authorization and applicable restrictions still allow the operation. Ensure observed versions and scope still apply. Recheck whether a thread is resolved, reopened, or has gained or materially changed relevant content. If the head or relevant base has changed unexpectedly, stop affected writes unless the new baseline has been fully assessed and verified. Never infer clearance from a partial response.
 
 ## Deliver the verified commit
 
@@ -20,6 +25,8 @@ Use GitHub CLI, GraphQL, a connector, or an equivalent tool that supplies the re
 - Resolve only after the reply is visible and the refreshed thread still qualifies. GitHub GraphQL `resolveReviewThread` takes a thread node ID. Confirm `isResolved` afterward. If another actor resolved first, record that status and skip redundant writes. For timeouts, read back first. An uncertain result suppresses further affected actions and the re-review request.
 
 ## Deduplicate a re-review request
+
+A new session that starts with zero unresolved threads returns a no-op, even if the prior run stopped just before posting its review request. An explicit re-review request proceeds to the checks below. For an interrupted round, confirm the prior verification applies to the exact current PR head and read back the relevant replies and resolved threads. A zero count alone does not establish those facts. If the evidence is incomplete, report the gap and skip the post. Leave confirmed prior writes in place.
 
 1. Re-read the PR state, version and complete published unresolved threads. Stop if any relevant version changed, a thread reopened or changed without assessment, a finding is blocked, delivery is unconfirmed, or the read is incomplete. Find the relevant completed published review or clearly identifiable review batch for the current round. For an explicit zero-thread re-review, use the latest relevant completed review as the baseline. If the baseline cannot be established, report the ambiguity.
 2. Read the relevant conversation comments and submitted reviews to completion, and check any visible automatic review activity. Relate exact configured-command comments and equivalent review requests to the baseline review IDs, the verified final SHA and intervening PR/head events. A completed new review batch at the same SHA can establish a new round. A new invocation or a repeated comment alone cannot. If an equivalent request or pending/completed automatic review covers this round, skip the post. If the evidence is insufficient to tell whether it covers this round, stop and report uncertainty.

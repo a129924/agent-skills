@@ -17,7 +17,7 @@
 ## Locked Decisions
 
 - 以明示 PR URL、repository 內的 PR number 或已確認分支唯一辨識目標。記錄 GitHub host、base repository、PR ID、head repository、ref、SHA，依賴 base 時一併記錄 base ref、SHA。可選輸入為 Topic Plan、驗收條件、ADR、repo 規範、驗證命令與可信重審設定。
-- 純評估維持唯讀。明確的單輪執行請求可涵蓋已授權的修正、commit、push、reply、resolve 與一則重審請求。目標 repo 的規範、gate 與工具權限仍適用。
+- 純評估一律唯讀。Open PR 無論 Ready 或 Draft，均依使用者授權決定讀寫範圍。明確的單輪執行請求可涵蓋已授權的修正、commit、push、reply、resolve 與一則重審請求。Closed 或 Merged PR 禁止寫入。目標 repo 的規範、gate 與工具權限仍適用。
 - 重審預設為一則內容恰為 `@codex review` 的獨立 conversation comment。可由明示使用者指示或 repo 規範指定替代指令。每輪最多一次嘗試，同一 PR 由單一執行者處理。依 GitHub 可見證據去重。讀回後仍無法判定就停止重送並回報。外部讀寫競態仍可能存在。
 - 使用者已確認此對話計畫，並授權 feature worktree 實作、同題提交、push 與一個 Draft PR。選用的 requirements 與 technical spec 皆不存在，亦非本題前置要求。
 - `SKILL.md` 統一規定流程與停止條件，透過兩份 references 補足判斷與 GitHub 操作，根目錄 `examples.md` 提供案例。本機審閱工具與產物留在 topic 交付範圍，Skill 執行時可獨立使用。
@@ -63,9 +63,9 @@ Plan-Reviewer 審查落地計畫後，核對分支及 readiness，提交 plannin
 
 1. 寫作四份 canonical 文件。入口宣告 `complexity: high` 和 `ambiguity_sensitive`、`external_tooling`、`code_modification`，包含正反例、驗證、失敗處理和逐步載入參考的條件。
 2. 讀完 threads 及 comments 分頁，包含 unresolved outdated threads。逐 finding 紀錄有效版本與證據。Valid 需最小修正、驗證及交付。Invalid 需反證。Already Addressed 需已鎖定遠端版本的證據。Out of Scope 無礙正確性、安全性及驗收時才可延後及關閉。其餘為 Blocked。同一 thread 的 findings 均達標才可關閉。
-3. 目標不明、closed 或 merged 停止寫入，Draft 預設唯讀。Fork 核對 head repository/ref 與寫權。Dirty 或分歧時保護現況，只有獲授權才用鎖定版本的乾淨隔離環境。合併共因修正，驗證 actual diff。無修改跳過 commit/push。正常 fast-forward 推送，遠端 PR head 須精確等於已驗證提交。驗證、交付或版本核對失敗時，保留受影響 threads。安全且證據獨立者可繼續。
+3. 目標不明、closed 或 merged 停止寫入。Open PR 不分 Ready 或 Draft，均在確認授權、repo 限制與工具權限後才可寫入。Fork 核對 head repository/ref 與寫權。Dirty 或分歧時保護現況，只有獲授權才用鎖定版本的乾淨隔離環境。合併共因修正，驗證 actual diff。無修改跳過 commit/push。正常 fast-forward 推送，遠端 PR head 須精確等於已驗證提交。驗證、交付或版本核對失敗時，保留受影響 threads。安全且證據獨立者可繼續。
 4. 回覆、resolve 前重讀 PR 與指定 thread，已 resolved 時跳過，實質新內容需重評。檢查等價回覆，缺少才寫入。確認回覆公開可見後才 resolve 並讀回。回覆成功而 resolve 失敗的重跑只補 resolve。寫入後先查實際狀態，持續不明就停止受影響操作及重審。
-5. 重讀 head、完整 threads 與 conversation/review 證據。驗證及必要交付完畢、eligible threads 完成、無 blocker 或未評估 findings，且有可辨識的本輪 review 基線時才查重審。已有同輪請求或自動 review 則跳過。相同 SHA 須有可辨識的新 review 批次。零 threads 預設 no-op，明示重審仍走相同檢查。以留言 ID 或 URL 確認後結束本輪，回報版本、判斷數、改動、驗證、交付、thread 狀態、重審及障礙。
+5. 重讀 head、完整 threads 與 conversation/review 證據。驗證及必要交付完畢、eligible threads 完成、無 blocker 或未評估 findings，且有可辨識的本輪 review 基線時才查重審。已有同輪請求或自動 review 則跳過。相同 SHA 須有可辨識的新 review 批次。零 threads 預設 no-op，包含前一次中斷於重審發文之前。明示重審時，重讀既有驗證、精確遠端 head、相關回覆與關閉證據，仍須通過 eligibility 與去重檢查。以留言 ID 或 URL 確認後結束本輪，回報版本、判斷數、改動、驗證、交付、thread 狀態、重審及障礙。
 6. 製作審閱材料。Floorplan 依定稿計畫在暫存目錄生成四份 Skill 文件與 GitHub 外部系統的 blueprint，零 endpoints，輸出離線 review。Archify static showcase 驗證、交付並做四種桌面尺寸 visual-check 及人工檢視。Graphify 僅查可用既有圖，使用 pinned 版本與 refresh opt-out，無圖則查原始來源。PR Lens 於取得已提交的 topic head 後，用真實 merge-base diff、pinned 0.11.0、validate/render 及 manifest 產生審閱圖。工具失敗記錄具體限制，保留既有 gate 與來源驗證。
 
 ```mermaid
@@ -92,7 +92,9 @@ flowchart TD
 | 五種判斷、同根因、多 findings、過時 thread、兩層分頁 | 評估齊全、最小修正、精確 SHA、正確回覆與關閉順序 |
 | 驗證或權限失敗、目標不符、工作樹受污染、惡意留言 | 受影響 threads 保持開啟，獨立安全作業可繼續 |
 | 遠端或 thread 變動、回覆成功但 resolve 失敗、未知寫入結果 | 重讀狀態，避免重複留言、過時關閉與重審 |
-| 成功重審、已存在的請求或自動 review、零 threads | 完整成功案例一次送出，重跑及無法確認時抑制重送，零 threads 預設 no-op |
+| Ready / Draft、純評估、closed / merged | Open PR 依授權與權限決定是否寫入，純評估及 closed / merged 維持唯讀 |
+| 混合判斷的完整成功流程 | 合併共因修正，核對驗證與精確遠端 SHA，確認回覆及關閉後送出一則重審請求並輸出摘要 |
+| 前次中斷、零 threads、已存在請求或自動 review | 預設 no-op。明示重審須核對本輪證據並通過 eligibility 與去重，證據不足或等價請求已存在時跳過 |
 | 四份 Skill 文件與三份規劃文件 | 只新增七檔，連結、metadata、入口契約皆一致。既有 inventory generator 輸出至暫存並產生一筆此 Skill |
 | 本機審閱工具 | Floorplan 與 Archify 反映鎖定語意，Graphify 查詢或 fallback 可追溯，PR Lens 綁定真實 commit 和 diff |
 
