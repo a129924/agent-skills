@@ -32,6 +32,51 @@ point already provides injection. **WARNING** for the evidenced extra
 lookup and redundant abstraction. Use the existing callable contract and
 defer further extension until a concrete need is known.
 
+## Borrow two views through one Loader
+
+In this example, `open_backend(source)` is the Loader. It returns a
+context manager that opens and closes the backend. The Reader needs the
+read operations exposed by `DocumentView`. The Writer needs the native
+backend's write operations. Both consumers use the existing acquisition
+contract, `with acquire(source) as borrowed:`, and finish using the
+borrowed value before the scope exits.
+
+```python
+from contextlib import contextmanager
+
+def open_resource(source):
+    return open_backend(source)
+
+@contextmanager
+def open_document(source):
+    with open_backend(source) as backend:
+        yield DocumentView(backend)
+
+# Composition root
+reader = Reader(open_document)
+writer = Writer(open_resource)
+```
+
+`DocumentView` borrows the backend and exposes only the document read
+operations. The Loader's context manager owns cleanup in both paths,
+including when a consumer raises. Each invocation has its own acquisition
+scope. The composition root makes each choice visible by injecting the callable.
+
+**ACCEPTED** for `open_document` where the restricted view is the Reader's
+contract. `open_resource` can also earn its place as a named native-resource
+acquisition operation. Even when it forwards unchanged, the name may give
+maintainers a clear path from the Writer to shared acquisition and make
+that operation easy to find across callers. The role distinction fits the
+existing acquisition contract and needs no extra provider hierarchy or
+factory to choose it.
+
+**SUGGESTION** to inject `open_backend` directly into the Writer when the
+Loader's name, ownership rules, and composition already make the same
+intent clear. If both consumers can use the Loader under the same
+operation and access contract, both may receive it. Judge each wrapper by
+the guarantee or maintenance benefit it adds to direct injection. Preserve
+the restricted view wherever the Reader depends on it.
+
 ## Keep a class that owns a real lifecycle
 
 A stream consumer keeps one subscription, must stop it on cancellation,

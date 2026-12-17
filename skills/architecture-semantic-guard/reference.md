@@ -1,9 +1,14 @@
 # Roles and boundaries
 
 Use the vocabulary of the relevant repository, bounded context, or module
-when it has a clear meaning supported by use. Treat the role list as a
-reference for responsibilities. Select implementation forms using the
-current contract and project conventions.
+when it has a clear meaning supported by use. The role list gives common
+descriptions for responsibilities and behavior. Choose classes, interfaces
+or protocols, and module or file boundaries when the current contract or
+project practice calls for them. Treat a role suffix as an optional local
+naming convention. For example, `open_resource()` can serve as a Provider
+through its existing callable contract. The verb describes how callers
+obtain the resource, and the function can share a module with related
+operations.
 
 ## Five boundary types
 
@@ -50,8 +55,12 @@ invariants, or lifecycle. A protocol, interface, or abstract base class can
 express a required substitution or isolation contract. A composition function
 can keep object construction visible.
 
-Make the smallest change that retains the guarantees. Estimate the cost of
-finding the active implementation, following ownership, changing a contract,
-and explaining failure. Preserve a thin named operation when it supports
-those goals. Reassess a chain when each added abstraction only compensates
-for the one before it.
+Compare forms by what a returning maintainer can recover from the names,
+call sites, and composition point. Can they find the role and its active
+dependency, see who owns cleanup or state, and tell which contract or
+constraint earned the abstraction? Can they see where a change belongs and
+which callers it affects? Fewer lines or layers help when they make those
+answers clearer. A thin function can be worth keeping if it makes a stable
+operation easy to find or gives changes to its behavior a clear home.
+Reassess a chain when each added abstraction only compensates for the one
+before it.

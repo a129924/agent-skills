@@ -21,9 +21,10 @@ do_not_use_when:
 
 Make the design intent of a bounded architecture change visible in its
 responsibilities, boundaries, and composition. Choose the smallest form that
-meets the current contract and is easy to maintain. A role describes behavior
-and responsibility. Its form can be a function, object, module, or another
-construct suited to the language and project.
+meets the current contract and is easy to maintain. A role describes
+responsibility and behavior. Choose its implementation and name separately,
+using the contract and project conventions. A callable, a class, or shared
+code can express a role whenever it carries the required behavior.
 
 # Trigger / When to use
 
@@ -53,14 +54,17 @@ Use relevant project and language guidance for concrete API and type mechanics.
 2. **Identify semantics.** State what each relevant role does, what belongs
    elsewhere, who owns its state, and how it collaborates. Begin with
    established vocabulary in the applicable repository, bounded context, or
-   module. Use [the local reference](reference.md) to distinguish five
-   boundary types and supply vocabulary where useful. Several cohesive
-   responsibilities can share an implementation.
+   module. Use [the local reference](reference.md) to describe the five
+   boundary types and name responsibilities already present in the design.
+   Keep cohesive responsibilities together when their obligations stay clear.
 3. **Evaluate abstraction.** Name the concrete problem an abstraction would
    solve and trace what happens with the current composition. Check whether
    existing contracts, parameters, or callable injection already suffice.
    Look for evidenced change pressure, an independent lifecycle, a necessary
-   restriction, or an ongoing maintenance benefit. If a new layer mainly
+   restriction, or an ongoing maintenance benefit. Ask whether a returning
+   maintainer can find the role, trace its composition, see who owns the
+   resource or state, and recover why the abstraction exists without
+   reconstructing the implementation history. If a new layer mainly
    compensates for indirection in another layer, reassess the complete chain.
 4. **Select implementation.** Choose a form that fully expresses the role and
    preserves the contract. Consider functions or callables, closures, resource
@@ -82,8 +86,8 @@ Use relevant project and language guidance for concrete API and type mechanics.
 | Guard | Action |
 | --- | --- |
 | Recursive abstraction | Trace a layer added to compensate for earlier indirection back to the original problem. Reassess the chain before adding another layer. |
-| Pattern formalism | Require a concrete responsibility, constraint, or benefit before adding a class, interface, factory, or other structure. Pattern names and general design principles alone provide insufficient evidence. |
-| Semantic drift | Compare the role's name, the local glossary, and its observed behavior. Identify the mismatch and cite a call site, contract, or composition point. |
+| Pattern formalism | Use vocabulary to describe responsibilities. Require a concrete constraint or benefit from actual behavior, ownership, or a confirmed contract before adding a role, class, interface, or factory, or splitting a cohesive component. |
+| Semantic drift | Compare the name and behavior against the applicable project vocabulary, confirmed contracts, and ownership. Keep established terms that accurately describe local behavior. Cite a consequential mismatch at a call site, contract, or composition point before proposing a rename. |
 | Speculative abstraction | Keep designs grounded in current requirements or identifiable change pressure. Defer extension points driven solely by hypothetical use. |
 | Semantic redundancy | Preserve a thin wrapper when it gives callers a meaningful name, an injection point, or an identifiable maintenance benefit. |
 | Cohesion preservation | Keep responsibilities together when they serve the same stable operation and their obligations stay visible. Split when an independent change, ownership, or contract calls for it. |
